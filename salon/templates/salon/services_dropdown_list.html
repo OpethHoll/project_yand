@@ -1,0 +1,19 @@
+<label for="id_services">Услуги:</label>
+{% if services %}
+    {% for service in services %}
+        <div style="margin-bottom: 10px; padding: 10px; border: 1px solid #ddd; border-radius: 5px;">
+            <input type="checkbox" name="services" value="{{ service.id }}" 
+                   id="id_services_{{ service.id }}" data-price="{{ service.base_price }}">
+            <label for="id_services_{{ service.id }}">
+                <strong>{{ service.name }} - {{ service.base_price }} руб.</strong>
+            </label>
+            {% if service.description %}
+                <div style="margin-left: 20px; font-size: 0.9em; color: #666;">
+                    {{ service.description }}
+                </div>
+            {% endif %}
+        </div>
+    {% endfor %}
+{% else %}
+    <p>Сначала выберите мастера</p>
+{% endif %}

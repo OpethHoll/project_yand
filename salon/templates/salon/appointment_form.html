@@ -1,0 +1,228 @@
+{% extends 'salon/base.html' %}
+{% load static %}
+
+{% block content %}
+<h1>Новая запись</h1>
+<form method="post" id="appointmentForm">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+
+    <p>
+        <label for="id_master">Мастер:</label>
+        {{ form.master }}
+        <button type="button" id="toggle-preferred-master" 
+                style="margin-left: 10px; padding: 5px 10px; border: 1px solid #ccc; border-radius: 3px; cursor: pointer; display: none;">
+        </button>
+        <span id="preferred-master-message" style="margin-left: 10px; color: green;"></span>
+    </p>
+    
+    <div id="services-container">
+        <p>
+            <label for="id_services">Услуги:</label>
+            {{ form.services }}
+        </p>
+    </div>
+    
+    <p>
+        <label for="id_start_time">Дата и время:</label>
+        {{ form.start_time }}
+    </p>
+    
+    <div id="price-info" style="margin: 15px 0; padding: 10px; background: #f8f9fa; border-radius: 5px;">
+        <strong>Общая стоимость: <span id="total-price">0</span> руб.</strong>
+    </div>
+    
+    <button type="submit">Записаться</button>
+    <a href="{% url 'salon:appointment_list' %}">Отмена</a>
+</form>
+
+<script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+<script>
+$(document).ready(function() {
+    // При изменении мастера
+    $('#id_master').change(function() {
+        var masterId = $(this).val();
+        if (masterId) {
+            // Загружаем услуги мастера
+            $.ajax({
+                url: '{% url "salon:load_services" %}',
+                data: {
+                    'master_id': masterId
+                },
+                success: function(data) {
+                    $('#services-container').html(data);
+                    updateTotalPrice();
+                }
+            });
+            
+            // Загружаем занятые слоты мастера
+            loadBusySlots(masterId);
+        } else {
+            $('#services-container').html('<p>Сначала выберите мастера</p>');
+            $('#total-price').text('0');
+            $('#busy-slots-info').remove();
+        }
+    });
+
+    // При изменении выбора услуг
+    $(document).on('change', 'input[name="services"]', function() {
+        updateTotalPrice();
+    });
+
+    function updateTotalPrice() {
+        var total = 0;
+        $('input[name="services"]:checked').each(function() {
+            var price = $(this).data('price');
+            total += parseFloat(price);
+        });
+        $('#total-price').text(total.toFixed(2));
+    }
+
+    // Функция для получения занятых слотов
+    function loadBusySlots(masterId) {
+        if (masterId) {
+            $.ajax({
+                url: '{% url "salon:get_busy_slots" %}',
+                data: {'master_id': masterId},
+                success: function(data) {
+                    displayBusySlots(data.busy_slots);
+                }
+            });
+        }
+    }
+
+    // Функция для отображения занятых слотов
+    function displayBusySlots(busySlots) {
+        var slotsInfo = $('#busy-slots-info');
+        if (!slotsInfo.length) {
+            $('<div id="busy-slots-info" style="margin: 15px 0; padding: 10px; background: #fff3cd; border: 1px solid #ffeaa7; border-radius: 5px;"></div>')
+                .insertAfter('#id_master');
+        }
+        
+        if (busySlots.length > 0) {
+            var html = '<strong>🚫 Занятое время у мастера:</strong><br>';
+            busySlots.forEach(function(slot) {
+                var start = new Date(slot.start).toLocaleString('ru-RU');
+                var end = new Date(slot.end).toLocaleString('ru-RU');
+                html += '• ' + start + ' - ' + end + '<br>';
+            });
+            $('#busy-slots-info').html(html);
+        } else {
+            $('#busy-slots-info').html('<strong>✅ У мастера нет занятого времени</strong>');
+        }
+    }
+
+    // Предупреждение при выборе времени
+    $('#id_start_time').change(function() {
+        var selectedTime = $(this).val();
+        if (selectedTime) {
+            console.log('Выбрано время:', selectedTime);
+        }
+    });
+
+    // Загружаем занятые слоты если мастер уже выбран при загрузке страницы
+    var initialMasterId = $('#id_master').val();
+    if (initialMasterId) {
+        loadBusySlots(initialMasterId);
+    }
+});
+
+
+// Восстанавливаем состояние после неудачной отправки
+$(document).ready(function() {
+    var masterId = $('#id_master').val();
+    if (masterId) {
+        // Загружаем услуги если мастер уже выбран
+        $.ajax({
+            url: '{% url "salon:load_services" %}',
+            data: {'master_id': masterId},
+            success: function(data) {
+                $('#services-container').html(data);
+                updateTotalPrice();
+            }
+        });
+        loadBusySlots(masterId);
+    }
+});
+
+
+// Обработчик для добавления в предпочтения
+$('#toggle-preferred-master').click(function() {
+    var masterId = $('#id_master').val();
+    if (masterId) {
+        $.ajax({
+            url: '{% url "salon:toggle_preferred_master" 0 %}'.replace('0', masterId),
+            type: 'POST',
+            data: {
+                'csrfmiddlewaretoken': '{{ csrf_token }}'
+            },
+            success: function(data) {
+                $('#preferred-master-message').text(data.message);
+                setTimeout(function() {
+                    $('#preferred-master-message').text('');
+                }, 3000);
+            }
+        });
+    }
+});
+
+
+// Функция для обновления кнопки предпочтений
+function updatePreferredButton(masterId) {
+    if (masterId) {
+        // Проверяем, является ли мастер предпочтительным
+        $.ajax({
+            url: '{% url "salon:get_preferred_status" %}', // нужно создать этот URL
+            data: {'master_id': masterId},
+            success: function(data) {
+                if (data.is_preferred) {
+                    $('#toggle-preferred-master')
+                        .text('💔 Убрать из предпочтений')
+                        .css('background', '#ffe6e6')
+                        .show();
+                } else {
+                    $('#toggle-preferred-master')
+                        .text('❤️ Добавить в предпочтения')
+                        .css('background', '#f0f0f0')
+                        .show();
+                }
+            }
+        });
+    } else {
+        $('#toggle-preferred-master').hide();
+    }
+}
+
+// Обработчик для добавления/удаления из предпочтений
+$('#toggle-preferred-master').click(function() {
+    var masterId = $('#id_master').val();
+    if (masterId) {
+        $.ajax({
+            url: '{% url "salon:toggle_preferred_master" 0 %}'.replace('0', masterId),
+            type: 'POST',
+            data: {
+                'csrfmiddlewaretoken': '{{ csrf_token }}'
+            },
+            success: function(data) {
+                $('#preferred-master-message').text(data.message);
+                // Обновляем кнопку после действия
+                updatePreferredButton(masterId);
+                setTimeout(function() {
+                    $('#preferred-master-message').text('');
+                }, 3000);
+            }
+        });
+    }
+});
+
+// Обновляем кнопку при выборе мастера
+$('#id_master').change(function() {
+    var masterId = $(this).val();
+    updatePreferredButton(masterId);
+});
+
+// При загрузке страницы проверяем выбранного мастера
+var initialMasterId = $('#id_master').val();
+updatePreferredButton(initialMasterId);
+</script>
+{% endblock %}

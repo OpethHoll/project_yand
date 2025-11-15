@@ -1,0 +1,23 @@
+{% extends 'salon/base.html' %}
+
+{% block content %}
+<h1>Мои записи</h1>
+
+{% if user.is_authenticated %}
+    <a href="{% url 'salon:appointment_create' %}">Записаться на новое посещение</a>
+    <ul>
+    {% for appointment in object_list %}
+        <li>
+            {{ appointment.start_time }} - {{ appointment.master }} ({{ appointment.get_status_display }})
+            {% if appointment.status == 'booked' %}
+                <a href="{% url 'salon:appointment_cancel' appointment.pk %}">Отменить</a>
+            {% endif %}
+        </li>
+    {% empty %}
+        <li>У вас пока нет записей.</li>
+    {% endfor %}
+    </ul>
+{% else %}
+    <p>Пожалуйста, <a href="{% url 'login' %}">войдите</a> чтобы видеть свои записи.</p>
+{% endif %}
+{% endblock %}
